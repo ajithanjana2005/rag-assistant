@@ -2,6 +2,7 @@
 import os
 import time
 
+import streamlit as st
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.prompts import ChatPromptTemplate
@@ -18,7 +19,13 @@ load_dotenv()
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
 
 if not GOOGLE_API_KEY:
-    raise ValueError("GOOGLE_API_KEY not found in .env file")
+    try:
+        GOOGLE_API_KEY = st.secrets["GOOGLE_API_KEY"]
+    except Exception:
+        GOOGLE_API_KEY = None
+
+if not GOOGLE_API_KEY:
+    raise ValueError("GOOGLE_API_KEY not found")
 
 
 # Initialize Gemini LLM
@@ -65,12 +72,9 @@ def generate_answer(question, context):
                 "question": question
             })
 
-            # Extract response content
             content = response.content
 
-            # Handle list-based response content
             if isinstance(content, list):
-
                 answer = "\n".join(
                     block["text"]
                     for block in content
@@ -78,22 +82,18 @@ def generate_answer(question, context):
                     and block.get("type") == "text"
                     and isinstance(block.get("text"), str)
                 )
-
             else:
                 answer = content
 
             return answer.strip() if isinstance(answer, str) else str(answer)
 
-        # Handle API quota exceeded (429)
         except ResourceExhausted as e:
-
             raise RuntimeError(
                 "Gemini API daily quota exceeded. "
                 "Please try again after the quota resets "
                 "or upgrade your API plan."
             ) from e
 
-        # Handle temporary API errors
         except (
             ServiceUnavailable,
             DeadlineExceeded,
@@ -101,7 +101,6 @@ def generate_answer(question, context):
         ) as e:
 
             if attempt < max_retries - 1:
-
                 wait_time = 2 ** (attempt + 1)
 
                 print(
@@ -116,9 +115,7 @@ def generate_answer(question, context):
                     f"Gemini API failed after {max_retries} attempts: {e}"
                 ) from e
 
-        # Handle other unexpected errors
         except Exception as e:
-
             raise RuntimeError(
                 f"Error generating answer: {e}"
             ) from e
